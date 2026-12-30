@@ -44,7 +44,8 @@ func (bucket) Build(in *input) (built, error) {
 			APIVersion: ptr.To(s3v1beta1.BucketAPIVersions3AwsMUpboundIoV1Beta1),
 			Kind:       ptr.To(s3v1beta1.BucketKindBucket),
 			Metadata: &metav1.ObjectMeta{
-				Name:      ptr.To("bucket"),
+				// No name: Crossplane generates one from the XR's, so several XRs
+				// fit in a namespace, and keeps the name of a Bucket that exists.
 				Namespace: ptr.To(in.namespace),
 				Annotations: &map[string]string{
 					"crossplane.io/composition-resource-name": string(keyBucket),

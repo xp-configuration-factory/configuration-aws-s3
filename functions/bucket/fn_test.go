@@ -48,12 +48,13 @@ func run(t *testing.T, req *fnv1.RunFunctionRequest) *fnv1.RunFunctionResponse {
 }
 
 // wantBucket is the complete Bucket of an XR with only the required parameters.
+// It has no name: Crossplane generates one, or keeps the one of a Bucket that
+// exists.
 func wantBucket() map[string]any {
 	return map[string]any{
 		"apiVersion": "s3.aws.m.upbound.io/v1beta1",
 		"kind":       "Bucket",
 		"metadata": map[string]any{
-			"name":      "bucket",
 			"namespace": "team-a",
 			"annotations": map[string]any{
 				"crossplane.io/composition-resource-name": "bucket",

@@ -97,7 +97,8 @@ func leaderEmptyPolicies() metav1alpha1.CompositionTest {
 }
 
 // leaderBucketObserved: the bucket was observed under another name. The external name and the status follow the XR's spec.
-// The XR is Ready only because the observed Bucket is.
+// The XR is Ready only because the observed Bucket is. The Bucket keeps the name it has, "bucket", which every Bucket had in
+// earlier versions of this package.
 func leaderBucketObserved() metav1alpha1.CompositionTest {
 	return testCase{
 		name:          "leader-bucket-observed",
@@ -125,6 +126,7 @@ func leaderBucketObserved() metav1alpha1.CompositionTest {
 				}},
 			},
 		}},
+		wantName:     "bucket",
 		wantPolicies: []string{"*"},
 		wantStatus:   object{"(conditions[?type == 'Ready'] | [0].status)": "True"},
 	}.build()

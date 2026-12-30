@@ -36,6 +36,7 @@ type testCase struct {
 	parameters    platforms3v1alpha1.BucketSpecParameters
 	controlPlanes []object
 	observed      []object
+	wantName      string // of the Bucket; generated from the XR's name if empty
 	wantPolicies  []string
 	wantStatus    object // what the XR's status has besides the bucketName
 }
@@ -85,16 +86,17 @@ func (c testCase) wantBucket() object {
 		resourceNameAnnotation: "bucket",
 		externalNameAnnotation: *c.parameters.BucketName,
 	}
+	metadata := object{
+		"namespace":                 c.namespace,
+		"annotations":               annotations,
+		"(sort(keys(annotations)))": slices.Sorted(maps.Keys(annotations)),
+		"(keys(labels)[?!starts_with(@, 'crossplane.io/')])": []string{},
+	}
+	maps.Copy(metadata, c.bucketName())
 	return object{
 		"apiVersion": bucketAPIVersion,
 		"kind":       bucketKind,
-		"metadata": object{
-			"name":                      "bucket",
-			"namespace":                 c.namespace,
-			"annotations":               annotations,
-			"(sort(keys(annotations)))": slices.Sorted(maps.Keys(annotations)),
-			"(keys(labels)[?!starts_with(@, 'crossplane.io/')])": []string{},
-		},
+		"metadata":   metadata,
 		"spec": exact(toObject(s3v1beta1.BucketSpec{
 			ManagementPolicies: &policies,
 			ForProvider: &s3v1beta1.BucketSpecForProvider{
@@ -117,15 +119,24 @@ func (c testCase) wantComposite() object {
 		"(keys(@)[?@ != 'conditions'])": []string{"bucketName"},
 	}
 	maps.Copy(status, c.wantStatus)
+	bucketRef := object{"apiVersion": bucketAPIVersion, "kind": bucketKind}
+	maps.Copy(bucketRef, c.bucketName())
 	return object{
 		"apiVersion": xrAPIVersion,
 		"kind":       xrKind,
 		"metadata":   object{"name": c.xrName, "namespace": c.namespace},
-		"spec": object{"crossplane": object{"resourceRefs": []object{
-			{"apiVersion": bucketAPIVersion, "kind": bucketKind, "name": "bucket"},
-		}}},
-		"status": status,
+		"spec":       object{"crossplane": object{"resourceRefs": []object{bucketRef}}},
+		"status":     status,
 	}
+}
+
+// bucketName expects the name of the composed Bucket: wantName, or one that Crossplane generated from the XR's name, so that
+// the Buckets of several XRs in a namespace don't collide.
+func (c testCase) bucketName() object {
+	if c.wantName != "" {
+		return object{"name": c.wantName}
+	}
+	return object{fmt.Sprintf("(regex_match('^%s-[0-9a-f]{12}$', name))", c.xrName): true}
 }
 
 // controlPlane is a ResilientControlPlane as it is on the control plane, without a status if role is empty. The project has
