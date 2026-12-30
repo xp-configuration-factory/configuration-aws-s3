@@ -4,11 +4,13 @@
 //
 // Only the leader of a set of control planes manages the S3 bucket; without one
 // the composition reduces the Bucket to ["Observe"] and nothing is created. The
-// leader here is a stand-in: a minimal CustomResourceDefinition for
-// ResilientControlPlane and one object of it that says status.role: leader. The
-// real type comes with configuration-resilient-ctp, which elects the leader and
-// writes the role. So this test shows what a leader does with the bucket, and
-// says nothing about election or failover.
+// leader here is a stand-in: a minimal XRD for ResilientControlPlane, a
+// composition that sets status.role: leader on every object of it, and one such
+// object. It isn't a plain CustomResourceDefinition, because on an Upbound Space
+// a control plane admin can only read those; an XRD they may create. The real
+// type comes with configuration-resilient-ctp, which elects the leader and writes
+// the role. So this test shows what a leader does with the bucket, and says
+// nothing about election or failover.
 package main
 
 import (
@@ -29,6 +31,16 @@ import (
 // ResilientControlPlane: both are looked up in the Bucket's namespace.
 const namespace = "default"
 
+// leaderFunctionName is the function that the stand-in's composition runs.
+const leaderFunctionName = "e2e-go-templating"
+
+// leaderTemplate sets the role on the ResilientControlPlane itself.
+const leaderTemplate = `apiVersion: resilient.platform.upbound.io/v1alpha1
+kind: ResilientControlPlane
+status:
+  role: leader
+`
+
 func main() {
 	test := metav1alpha1.E2ETest{
 		APIVersion: ptr.To(metav1alpha1.E2ETestAPIVersionmetaDevUpboundIoV1Alpha1),
@@ -43,7 +55,7 @@ func main() {
 				Version: ptr.To("2.5.0-up.2"),
 			},
 			DefaultConditions: &[]string{"Ready"},
-			InitResources:     &[]metav1alpha1.E2ETestSpecInitResourcesItem{activationPolicy(), resilientControlPlaneCRD()},
+			InitResources:     &[]metav1alpha1.E2ETestSpecInitResourcesItem{activationPolicy(), leaderXRD(), leaderComposition(), leaderFunction()},
 			Manifests:         &[]metav1alpha1.E2ETestSpecManifestsItem{toMap(bucket())},
 			// Applied before the manifests. The test deletes only the manifests; these
 			// stay until the control plane goes, so the leader outlives the Bucket.
@@ -76,27 +88,24 @@ func activationPolicy() map[string]any {
 	}
 }
 
-// resilientControlPlaneCRD is the stand-in for the type, with the one field the
-// composition reads. It has no status subresource on purpose: with one, applying
-// the leader would drop its status.
-func resilientControlPlaneCRD() map[string]any {
+// leaderXRD is the stand-in for the type, with the one field that
+// function-management-policies reads.
+func leaderXRD() map[string]any {
 	return map[string]any{
-		"apiVersion": "apiextensions.k8s.io/v1",
-		"kind":       "CustomResourceDefinition",
+		"apiVersion": "apiextensions.crossplane.io/v2",
+		"kind":       "CompositeResourceDefinition",
 		"metadata":   map[string]any{"name": "resilientcontrolplanes.resilient.platform.upbound.io"},
 		"spec": map[string]any{
 			"group": "resilient.platform.upbound.io",
 			"scope": "Namespaced",
 			"names": map[string]any{
-				"kind":     "ResilientControlPlane",
-				"listKind": "ResilientControlPlaneList",
-				"plural":   "resilientcontrolplanes",
-				"singular": "resilientcontrolplane",
+				"kind":   "ResilientControlPlane",
+				"plural": "resilientcontrolplanes",
 			},
 			"versions": []any{map[string]any{
-				"name":    "v1alpha1",
-				"served":  true,
-				"storage": true,
+				"name":          "v1alpha1",
+				"served":        true,
+				"referenceable": true,
 				"schema": map[string]any{"openAPIV3Schema": map[string]any{
 					"type": "object",
 					"properties": map[string]any{"status": map[string]any{
@@ -112,13 +121,54 @@ func resilientControlPlaneCRD() map[string]any {
 	}
 }
 
-// leader makes this control plane the leader for the Buckets of the namespace.
+// leaderComposition sets the role. The leader can't bring it along: the CRD that
+// Crossplane makes of an XRD has a status subresource, so a status in the applied
+// object is dropped.
+func leaderComposition() map[string]any {
+	return map[string]any{
+		"apiVersion": "apiextensions.crossplane.io/v1",
+		"kind":       "Composition",
+		"metadata":   map[string]any{"name": "e2e-leader"},
+		"spec": map[string]any{
+			"compositeTypeRef": map[string]any{
+				"apiVersion": "resilient.platform.upbound.io/v1alpha1",
+				"kind":       "ResilientControlPlane",
+			},
+			"mode": "Pipeline",
+			"pipeline": []any{map[string]any{
+				"step":        "leader",
+				"functionRef": map[string]any{"name": leaderFunctionName},
+				"input": map[string]any{
+					"apiVersion": "gotemplating.fn.crossplane.io/v1beta1",
+					"kind":       "GoTemplate",
+					"source":     "Inline",
+					"inline":     map[string]any{"template": leaderTemplate},
+				},
+			}},
+		},
+	}
+}
+
+// leaderFunction installs the function for leaderComposition. Only this test
+// needs it, so it isn't a dependency of the package.
+func leaderFunction() map[string]any {
+	return map[string]any{
+		"apiVersion": "pkg.crossplane.io/v1",
+		"kind":       "Function",
+		"metadata":   map[string]any{"name": leaderFunctionName},
+		"spec":       map[string]any{"package": "xpkg.upbound.io/crossplane-contrib/function-go-templating:v0.11.3"},
+	}
+}
+
+// leader makes this control plane the leader for the Buckets of the namespace,
+// once leaderComposition has set its role. The empty spec is required: Crossplane
+// makes spec a required field of every composite.
 func leader() map[string]any {
 	return map[string]any{
 		"apiVersion": "resilient.platform.upbound.io/v1alpha1",
 		"kind":       "ResilientControlPlane",
 		"metadata":   map[string]any{"name": "e2e-leader", "namespace": namespace},
-		"status":     map[string]any{"role": "leader"},
+		"spec":       map[string]any{},
 	}
 }
 
