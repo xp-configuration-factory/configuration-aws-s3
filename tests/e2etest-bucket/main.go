@@ -43,11 +43,8 @@ func main() {
 				Version: ptr.To("2.5.0-up.2"),
 			},
 			DefaultConditions: &[]string{"Ready"},
-			InitResources: &[]metav1alpha1.E2ETestSpecInitResourcesItem{
-				activationPolicy(),
-				resilientControlPlaneCRD(),
-			},
-			Manifests: &[]metav1alpha1.E2ETestSpecManifestsItem{toMap(bucket())},
+			InitResources:     &[]metav1alpha1.E2ETestSpecInitResourcesItem{activationPolicy(), resilientControlPlaneCRD()},
+			Manifests:         &[]metav1alpha1.E2ETestSpecManifestsItem{toMap(bucket())},
 			// Applied before the manifests. The test deletes only the manifests; these
 			// stay until the control plane goes, so the leader outlives the Bucket.
 			ExtraResources: &[]metav1alpha1.E2ETestSpecExtraResourcesItem{
