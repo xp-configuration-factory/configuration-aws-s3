@@ -25,29 +25,54 @@ spec:
               properties:
                 parameters:
                   type: object
+                  description: >-
+                    The S3 bucket, and what the leader of a set of control planes
+                    may do with it. Every other control plane only observes it.
                   required:
                     - region
                     - bucketName
                   properties:
                     region:
                       type: string
-                      description: AWS region for the bucket.
+                      description: >-
+                        AWS region of the S3 bucket, for example us-east-1. Not
+                        meant to be changed: nothing rejects another value, but
+                        AWS can't move an existing bucket to another region.
                     bucketName:
                       type: string
                       description: >-
-                        Globally-unique S3 bucket name. Use the SAME value on every
-                        control plane in a resilience set so they all reference the
-                        one bucket (via crossplane.io/external-name); the leader
-                        manages it, standbys observe it.
+                        Name of the S3 bucket, unique across all AWS accounts of a
+                        partition. Use the same value on every control plane of a
+                        set, so that they all refer to one bucket: the leader manages
+                        it, the others observe it. Not meant to be changed: nothing
+                        rejects another value, but the S3 bucket isn't renamed, and
+                        it isn't defined which of the two buckets this resource then
+                        manages or deletes.
                     providerConfigName:
                       type: string
+                      description: >-
+                        Name of the AWS ProviderConfig (aws.m.upbound.io) to use. It
+                        has to be in the namespace of this resource; a
+                        ClusterProviderConfig can't be named here.
                       default: default
                     managementPolicies:
                       type: array
                       description: >-
-                        The bucket's intended managementPolicies. Honored on the
-                        resilience leader; reduced to ["Observe"] on standbys by
-                        function-management-policies. Defaults to ["*"].
+                        What the leader may do with the S3 bucket, as Crossplane
+                        management policies. They apply as given only on the leader,
+                        the control plane whose ResilientControlPlane in the
+                        namespace of this resource has status.role: leader. On
+                        every other control plane, and where the namespace has no
+                        ResilientControlPlane, they are replaced by ["Observe"]: the
+                        bucket isn't created, and this resource becomes Ready only if
+                        the bucket exists already. With Delete among the policies,
+                        which ["*"] includes, deleting this resource on the leader
+                        deletes the S3 bucket if it is empty. While the bucket holds
+                        objects or object versions, AWS refuses, and the deletion
+                        doesn't finish. The type ResilientControlPlane
+                        (resilient.platform.upbound.io) has to be installed on every
+                        control plane: without it nothing is composed and this
+                        resource doesn't become Synced.
                       items:
                         type: string
                       default:
@@ -57,3 +82,6 @@ spec:
               properties:
                 bucketName:
                   type: string
+                  description: >-
+                    The bucket name from the spec, written as soon as the bucket
+                    resource is composed. It doesn't say that the S3 bucket exists.
