@@ -12,6 +12,15 @@ spec:
     - name: v1alpha1
       served: true
       referenceable: true
+      additionalPrinterColumns:
+        - name: BUCKET
+          type: string
+          description: Name of the S3 bucket, as set in the spec
+          jsonPath: .spec.parameters.bucketName
+        - name: REGION
+          type: string
+          description: AWS region of the S3 bucket, as set in the spec
+          jsonPath: .spec.parameters.region
       schema:
         openAPIV3Schema:
           type: object
