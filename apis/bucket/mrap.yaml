@@ -1,0 +1,7 @@
+apiVersion: apiextensions.crossplane.io/v1alpha1
+kind: ManagedResourceActivationPolicy
+metadata:
+  name: configuration-aws-s3
+spec:
+  activate:
+  - buckets.s3.aws.m.upbound.io
