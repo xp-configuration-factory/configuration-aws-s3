@@ -19,14 +19,30 @@ spec:
     package: xpkg.upbound.io/crossplane-contrib/function-auto-ready
     version: '>=v0.6.4'
   description: |
-    Crossplane v2 configuration that lets a user claim an S3 Bucket in a region.
-    Resilience-aware: consumes ResilientControlPlane.status.managementPolicy so a
-    standby control plane observes the same bucket while the leader manages it.
+    Crossplane v2 configuration for one S3 bucket that a set of control planes
+    shares: the leader manages the bucket, every other control plane observes it.
+    function-management-policies reads the leader from status.role of the
+    ResilientControlPlane in the namespace of the Bucket. Without a leader the
+    bucket isn't created.
   license: Apache-2.0
   maintainer: Upbound <support@upbound.io>
   readme: |
-    # configuration-aws-s3 (v2)
-    Claim a Bucket in a region. Resilience-aware for use with
-    configuration-resilient-ctp.
+    # configuration-aws-s3
+    One S3 bucket, shared by a set of control planes: the leader manages it, every
+    other control plane only observes it. This isn't a bucket API for a single
+    control plane: without a leader, no bucket is created.
+
+    Prerequisites on every control plane:
+    - Crossplane v2.0.3 or later.
+    - The type ResilientControlPlane (resilient.platform.upbound.io/v1alpha1).
+      configuration-resilient-ctp installs it; this package doesn't depend on
+      that configuration. Without the type, nothing is composed.
+    - A ResilientControlPlane in the namespace of the Bucket. On the leader its
+      status.role is leader.
+    - An AWS ProviderConfig (aws.m.upbound.io/v1beta1) in the namespace of the
+      Bucket, and its credentials Secret, if it uses one, in the same namespace.
+
+    With the default managementPolicies, ["*"], deleting the Bucket on the leader
+    deletes the S3 bucket.
   repository: xpkg.upbound.io/upbound/configuration-aws-s3
   source: github.com/upbound/configuration-aws-s3
